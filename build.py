@@ -163,6 +163,9 @@ def main():
         d = OUT / p.slug
         d.mkdir()
         (d / "index.html").write_text(post_html(p), encoding="utf-8")
+    static = ROOT / "static"
+    if static.is_dir():
+        shutil.copytree(static, OUT, dirs_exist_ok=True)
     images = POSTS / "images"
     if images.is_dir():
         shutil.copytree(images, OUT / "images")

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="글쓰기">
+<title>글쓰기</title>
+<style>
+:root { color-scheme: light dark; --fg: #222; --muted: #888; --bg: #fdfcfa; --line: #e6e2dc; --accent: #b4532a; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg: #e6e3de; --muted: #8a8580; --bg: #1b1a19; --line: #33302d; --accent: #e08a5f; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+form { display: flex; flex-direction: column; min-height: 100dvh; max-width: 40rem; margin: 0 auto; padding: 1rem 1.1rem 0; }
+input, textarea, button { font: inherit; color: inherit; }
+#title {
+  border: 0; border-bottom: 1px solid var(--line); background: transparent; outline: none;
+  font-size: 1.35rem; font-weight: 600; padding: 0.6rem 0;
+}
+#body {
+  flex: 1; min-height: 50dvh; border: 0; background: transparent; outline: none; resize: none;
+  font-size: 17px; line-height: 1.85; padding: 1rem 0; word-break: keep-all;
+}
+.bar {
+  position: sticky; bottom: 0; display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.6rem 0 calc(0.6rem + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line);
+}
+#status { flex: 1; color: var(--muted); font-size: 0.85rem; line-height: 1.4; }
+#status a { color: var(--accent); }
+button { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 0.45rem 1rem; font-size: 0.95rem; }
+#send { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+#send:disabled { opacity: 0.5; }
+details { max-width: 40rem; margin: 1.5rem auto 3rem; padding: 0 1.1rem; color: var(--muted); font-size: 0.9rem; }
+details p { line-height: 1.6; }
+#token { width: 100%; padding: 0.5rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; font-size: 16px; margin-bottom: 0.5rem; }
+</style>
+</head>
+<body>
+<form id="form">
+  <input id="title" placeholder="제목" autocomplete="off" enterkeyhint="next">
+  <textarea id="body"></textarea>
+  <div class="bar">
+    <span id="status"></span>
+    <button type="button" id="clear">비우기</button>
+    <button type="submit" id="send">올리기</button>
+  </div>
+</form>
+
+<details>
+  <summary id="tokenState">설정</summary>
+  <p>토큰을 넣어 두면 올리기를 누를 때 이 화면에서 바로 올라갑니다. 토큰이 없으면 GitHub 새 파일 화면으로 넘어갑니다. 토큰은 이 폰의 브라우저에만 저장됩니다.</p>
+  <input id="token" type="password" placeholder="github_pat_..." autocomplete="off">
+  <button type="button" id="saveToken">저장</button>
+  <button type="button" id="deleteToken">토큰 지우기</button>
+</details>
+
+<script>
+(function () {
+  var OWNER = "gary5876", REPO = "handwritten-thoughts", BRANCH = "main";
+  var SITE = "https://gary5876.github.io/handwritten-thoughts/";
+  var DRAFT_KEY = "ht-draft", TOKEN_KEY = "ht-token";
+  var $ = function (id) { return document.getElementById(id); };
+
+  function setStatus(text, link) {
+    var s = $("status");
+    s.textContent = text;
+    if (link) {
+      s.appendChild(document.createTextNode(" "));
+      var a = document.createElement("a");
+      a.href = link; a.textContent = "보기";
+      s.appendChild(a);
+    }
+  }
+
+  function saveDraft() {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: $("title").value, body: $("body").value }));
+  }
+  function clearDraft() {
+    localStorage.removeItem(DRAFT_KEY);
+    $("title").value = ""; $("body").value = "";
+  }
+  function loadDraft() {
+    try {
+      var d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}");
+      $("title").value = d.title || ""; $("body").value = d.body || "";
+      if (d.title || d.body) setStatus("임시저장본을 불러왔습니다");
+    } catch (e) {}
+  }
+
+  var timer;
+  function onInput() {
+    clearTimeout(timer);
+    timer = setTimeout(function () { saveDraft(); setStatus("임시저장됨"); }, 400);
+  }
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function fileName(d) {
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes());
+  }
+  function compose() {
+    var title = $("title").value.trim();
+    var body = $("body").value.replace(/\s+$/, "");
+    return (title ? "# " + title + "\n\n" : "") + body + "\n";
+  }
+  function toBase64(s) {
+    var bytes = new TextEncoder().encode(s), bin = "";
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+
+  function put(name, text, token) {
+    return fetch("https://api.github.com/repos/" + OWNER + "/" + REPO + "/contents/posts/" + encodeURIComponent(name) + ".md", {
+      method: "PUT",
+      headers: {
+        "Authorization": "Bearer " + token,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28"
+      },
+      body: JSON.stringify({ message: "글: " + name, content: toBase64(text), branch: BRANCH })
+    });
+  }
+
+  function openGitHub(name, text) {
+    var base = "https://github.com/" + OWNER + "/" + REPO + "/new/" + BRANCH + "/posts?filename=" + encodeURIComponent(name + ".md");
+    var full = base + "&value=" + encodeURIComponent(text);
+    if (full.length <= 7000) { location.href = full; return; }
+    var go = function () { location.href = base; };
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(function () {
+        setStatus("글이 길어서 복사해 뒀습니다. 열리는 화면에 붙여 넣으세요");
+        setTimeout(go, 1500);
+      }, go);
+    } else { go(); }
+  }
+
+  async function send(e) {
+    e.preventDefault();
+    if (!$("title").value.trim() && !$("body").value.trim()) { setStatus("빈 글입니다"); return; }
+    saveDraft();
+    var text = compose();
+    var name = fileName(new Date());
+    var token = localStorage.getItem(TOKEN_KEY);
+    if (!token) { openGitHub(name, text); return; }
+
+    $("send").disabled = true;
+    setStatus("올리는 중");
+    try {
+      var r = await put(name, text, token);
+      if (r.status === 422) {
+        name = name + "-" + pad(new Date().getSeconds());
+        r = await put(name, text, token);
+      }
+      if (r.ok) {
+        clearDraft();
+        setStatus("올렸습니다. 1~2분 뒤에 페이지에 나옵니다.", SITE + encodeURIComponent(name) + "/");
+      } else if (r.status === 401 || r.status === 403 || r.status === 404) {
+        setStatus("토큰 문제(" + r.status + "). 아래 설정에서 토큰을 확인하세요. 글은 임시저장돼 있습니다");
+      } else {
+        setStatus("올리지 못했습니다(" + r.status + "). 글은 임시저장돼 있습니다");
+      }
+    } catch (err) {
+      setStatus("네트워크 오류. 글은 임시저장돼 있습니다");
+    } finally {
+      $("send").disabled = false;
+    }
+  }
+
+  function refreshTokenState() {
+    $("tokenState").textContent = localStorage.getItem(TOKEN_KEY) ? "설정 (토큰 있음)" : "설정 (토큰 없음)";
+  }
+
+  var armed = false, armTimer;
+  $("clear").addEventListener("click", function () {
+    if (!armed) {
+      armed = true; $("clear").textContent = "한 번 더";
+      armTimer = setTimeout(function () { armed = false; $("clear").textContent = "비우기"; }, 2500);
+      return;
+    }
+    clearTimeout(armTimer); armed = false; $("clear").textContent = "비우기";
+    clearDraft(); setStatus("비웠습니다");
+  });
+
+  $("saveToken").addEventListener("click", function () {
+    var v = $("token").value.trim();
+    if (!v) return;
+    localStorage.setItem(TOKEN_KEY, v); $("token").value = ""; refreshTokenState();
+    setStatus("토큰을 저장했습니다");
+  });
+  $("deleteToken").addEventListener("click", function () {
+    localStorage.removeItem(TOKEN_KEY); refreshTokenState(); setStatus("토큰을 지웠습니다");
+  });
+
+  $("title").addEventListener("input", onInput);
+  $("body").addEventListener("input", onInput);
+  $("title").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("body").focus(); }
+  });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) saveDraft(); });
+  window.addEventListener("pagehide", saveDraft);
+  $("form").addEventListener("submit", send);
+
+  loadDraft();
+  refreshTokenState();
+})();
+</script>
+</body>
+</html>
