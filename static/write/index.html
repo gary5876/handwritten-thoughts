@@ -44,8 +44,9 @@ input, textarea, button { font: inherit; color: inherit; }
 button { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 0.45rem 1rem; font-size: 0.95rem; }
 #send { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 #send:disabled { opacity: 0.5; }
-#install { display: none; align-self: flex-end; margin-bottom: 0.25rem; color: var(--accent); border-color: var(--accent); font-size: 0.85rem; padding: 0.3rem 0.9rem; }
-#install.show { display: inline-block; }
+.top { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.top button { display: none; margin-bottom: 0.25rem; color: var(--accent); border-color: var(--accent); font-size: 0.85rem; padding: 0.3rem 0.9rem; }
+.top button.show { display: inline-block; }
 details { max-width: 40rem; margin: 1.5rem auto 3rem; padding: 0 1.1rem; color: var(--muted); font-size: 0.9rem; }
 details p { line-height: 1.6; }
 #token { width: 100%; padding: 0.5rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; font-size: 16px; margin-bottom: 0.5rem; }
@@ -53,7 +54,10 @@ details p { line-height: 1.6; }
 </head>
 <body>
 <form id="form">
-  <button type="button" id="install">앱 설치</button>
+  <div class="top">
+    <button type="button" id="needToken">토큰 넣기</button>
+    <button type="button" id="install">앱 설치</button>
+  </div>
   <input id="title" placeholder="제목" autocomplete="off" enterkeyhint="next">
   <textarea id="body"></textarea>
   <div class="bar">
@@ -63,7 +67,7 @@ details p { line-height: 1.6; }
   </div>
 </form>
 
-<details>
+<details id="settings">
   <summary id="tokenState">설정</summary>
   <p>토큰을 넣어 두면 올리기를 누를 때 이 화면에서 바로 올라갑니다. 토큰이 없으면 GitHub 새 파일 화면으로 넘어갑니다. 토큰은 이 폰의 브라우저에만 저장됩니다.</p>
   <input id="token" type="password" placeholder="github_pat_..." autocomplete="off">
@@ -174,7 +178,8 @@ details p { line-height: 1.6; }
         clearDraft();
         setStatus("올렸습니다. 1~2분 뒤에 페이지에 나옵니다.", SITE + encodeURIComponent(name) + "/");
       } else if (r.status === 401 || r.status === 403 || r.status === 404) {
-        setStatus("토큰 문제(" + r.status + "). 아래 설정에서 토큰을 확인하세요. 글은 임시저장돼 있습니다");
+        setStatus("토큰 문제(" + r.status + "). 위의 토큰 넣기에서 다시 넣어 주세요. 글은 임시저장돼 있습니다");
+        $("needToken").classList.add("show");
       } else {
         setStatus("올리지 못했습니다(" + r.status + "). 글은 임시저장돼 있습니다");
       }
@@ -186,8 +191,17 @@ details p { line-height: 1.6; }
   }
 
   function refreshTokenState() {
-    $("tokenState").textContent = localStorage.getItem(TOKEN_KEY) ? "설정 (토큰 있음)" : "설정 (토큰 없음)";
+    var has = !!localStorage.getItem(TOKEN_KEY);
+    $("tokenState").textContent = has ? "설정 (토큰 있음)" : "설정 (토큰 없음)";
+    if (has) $("needToken").classList.remove("show");
+    else $("needToken").classList.add("show");
   }
+
+  $("needToken").addEventListener("click", function () {
+    $("settings").open = true;
+    $("settings").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("token").focus();
+  });
 
   var armed = false, armTimer;
   $("clear").addEventListener("click", function () {
