@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -44,6 +44,8 @@ input, textarea, button { font: inherit; color: inherit; }
 button { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 0.45rem 1rem; font-size: 0.95rem; }
 #send { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 #send:disabled { opacity: 0.5; }
+#install { display: none; align-self: flex-end; margin-bottom: 0.25rem; color: var(--accent); border-color: var(--accent); font-size: 0.85rem; padding: 0.3rem 0.9rem; }
+#install.show { display: inline-block; }
 details { max-width: 40rem; margin: 1.5rem auto 3rem; padding: 0 1.1rem; color: var(--muted); font-size: 0.9rem; }
 details p { line-height: 1.6; }
 #token { width: 100%; padding: 0.5rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; font-size: 16px; margin-bottom: 0.5rem; }
@@ -51,6 +53,7 @@ details p { line-height: 1.6; }
 </head>
 <body>
 <form id="form">
+  <button type="button" id="install">앱 설치</button>
   <input id="title" placeholder="제목" autocomplete="off" enterkeyhint="next">
   <textarea id="body"></textarea>
   <div class="bar">
@@ -215,6 +218,26 @@ details p { line-height: 1.6; }
   document.addEventListener("visibilitychange", function () { if (document.hidden) saveDraft(); });
   window.addEventListener("pagehide", saveDraft);
   $("form").addEventListener("submit", send);
+
+  var installPrompt = null;
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    installPrompt = e;
+    $("install").classList.add("show");
+  });
+  window.addEventListener("appinstalled", function () {
+    installPrompt = null;
+    $("install").classList.remove("show");
+    setStatus("설치했습니다. 이제 홈 화면의 글쓰기 아이콘으로 여세요");
+  });
+  $("install").addEventListener("click", function () {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    installPrompt.userChoice.then(function () {
+      installPrompt = null;
+      $("install").classList.remove("show");
+    });
+  });
 
   loadDraft();
   refreshTokenState();
