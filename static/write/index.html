@@ -7,6 +7,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="글쓰기">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#fdfcfa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1a19" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
 <title>글쓰기</title>
 <style>
 :root { color-scheme: light dark; --fg: #222; --muted: #888; --bg: #fdfcfa; --line: #e6e2dc; --accent: #b4532a; }
@@ -60,6 +66,7 @@ details p { line-height: 1.6; }
   <input id="token" type="password" placeholder="github_pat_..." autocomplete="off">
   <button type="button" id="saveToken">저장</button>
   <button type="button" id="deleteToken">토큰 지우기</button>
+  <p><a href="https://gary5876.github.io/handwritten-thoughts/">올린 글 보기</a></p>
 </details>
 
 <script>
@@ -211,6 +218,10 @@ details p { line-height: 1.6; }
 
   loadDraft();
   refreshTokenState();
+
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  }
 })();
 </script>
 </body>
